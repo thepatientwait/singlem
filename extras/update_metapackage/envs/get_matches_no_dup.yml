@@ -7,3 +7,4 @@ dependencies:
   - mfqe>=0.5.0
   - biopython>=1.64
   - extern
+  - joblib

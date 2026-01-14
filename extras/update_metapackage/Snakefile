@@ -26,9 +26,9 @@ taxonomy_database_version = config["taxonomy_database_version"]
 # then reuse cached results.
 print("Finding genomes...")
 if 'compressed_genome_data' in config and config['compressed_genome_data']:
-    genome_paths = [os.path.join(d, f) for d, _, fs in os.walk(config["gtdb_protein_faa_reps"], followlinks=True) for f in fs if f.endswith(".faa.gz")]
+    genome_paths = [os.path.join(d, f) for d, _, fs in os.walk(config["gtdb_protein_faa_reps"], followlinks=True) for f in fs if f.endswith(".fasta.gz")]
 else:
-    genome_paths = [os.path.join(d, f) for d, _, fs in os.walk(config["gtdb_protein_faa_reps"], followlinks=True) for f in fs if f.endswith(".faa")]
+    genome_paths = [os.path.join(d, f) for d, _, fs in os.walk(config["gtdb_protein_faa_reps"], followlinks=True) for f in fs if f.endswith(".fasta")]
 genomes = [g.removeprefix(config["gtdb_protein_faa_reps"]).removeprefix("/") for g in genome_paths]
 
 size_genome_splits = 50
@@ -151,7 +151,7 @@ rule mfqe:
     # log:
     #     logs_dir + "/hmmsearch/matches/{genome}_mfqe.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     script:
         "scripts/mfqe_all.py"
 
@@ -218,7 +218,7 @@ rule create_SingleM_packages:
     log:
         logs_dir + "/packages/{spkg}.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} regenerate "
         "--input-singlem-package {params.spkg} "
@@ -248,7 +248,7 @@ rule create_draft_SingleM_metapackage:
     log:
         logs_dir + "/draft_metapackage.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} metapackage "
         "--singlem-packages {input.packages} "
@@ -290,7 +290,7 @@ rule SingleM_transcripts:
         singlem = singlem_bin,
         input_files = output_dir + "/transcript_lists/{n}.txt"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     log:
         logs_dir + "/transcripts/{n}.log"
     shell:
@@ -317,18 +317,16 @@ rule assign_taxonomy:
         mem_mb = get_mem_mb,
         runtime = 48*60,
     params:
-        bac_metadata = config["gtdb_bac_metadata"],
-        arc_metadata = config["gtdb_arc_metadata"],
+        taxonomy_mapping = config["taxonomy_mapping"],
         dir = output_dir + "/transcripts",
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     log:
         logs_dir + "/taxonomy.log"
     shell:
-        "../assign_gtdb_taxonomy_to_gtdb_genomes.py "
+        "scripts/assign_eukaryotic_taxonomy.py "
         "--otu-table-list <( find {params.dir} -name '*.otu_table.tsv' ) "
-        "--gtdb-bac {params.bac_metadata} "
-        "--gtdb-arc {params.arc_metadata} "
+        "--taxonomy-mapping {params.taxonomy_mapping} "
         "> {output} "
         "2> {log}"
 
@@ -347,7 +345,7 @@ rule make_sdb:
     log:
         logs_dir + "/taxonomy/makedb.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} makedb "
         "--otu-table {input} "
@@ -372,7 +370,7 @@ rule create_SingleM_metapackage:
     log:
         logs_dir + "/metapackage.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} metapackage "
         "--singlem-packages {input.packages} "
@@ -387,29 +385,15 @@ rule create_SingleM_metapackage:
 #######################################
 ### Mean genome size table creation ###
 #######################################
-rule checkm2_gather: # In future presumably this data will be available form the GTDB metadata
-    input:
-        checkm2_output_dirs = checkm2_output_dirs if checkm2_output_dirs else [],
-    output:
-        gtdb_checkm2_grepped = output_dir + "/gtdb_checkm2_grepped.tsv",
-        done = touch(output_dir + "/checkm2_gather.done"),
-    log:
-        logs_dir + "/checkm2_gather.log"
-    shell:
-        # grep -hv Completeness {input.checkm2_output_dirs}/*.checkm2/quality_report.tsv
-        "find {input.checkm2_output_dirs} -name '*quality_report.tsv' |parallel -N50 grep -hv Completeness {{}} > {output.gtdb_checkm2_grepped} 2> {log}"
+
 
 rule calculate_mean_genome_size:
     input:
-        # Only need these inputs if checkm2 isn't in the metadata
-        gtdb_checkm2_grepped = output_dir + "/gtdb_checkm2_grepped.tsv" if checkm2_output_dirs else [],
-        done = output_dir + "/checkm2_gather.done" if checkm2_output_dirs else [],
+        taxonomy_mapping = config["taxonomy_mapping"],
     output:
         output_dir + "/gtdb_mean_genome_sizes.tsv"
     params:
-        gtdb_bac_metadata = config["gtdb_bac_metadata"],
-        gtdb_arc_metadata = config["gtdb_arc_metadata"],
-        checkm2_grep_arg = '--checkm2-grep ' + output_dir + "/gtdb_checkm2_grepped.tsv" if checkm2_output_dirs else ''
+        genome_dir = config["gtdb_protein_faa_reps"],
     threads: 8
     resources:
         mem_mb = get_mem_mb,
@@ -420,7 +404,7 @@ rule calculate_mean_genome_size:
         "envs/calculate_mean_genome_size.yml"
     shell:
         """
-        scripts/genome_size_from_gtdb.py {params.checkm2_grep_arg} --gtdb-bac-metadata {params.gtdb_bac_metadata} --gtdb-ar-metadata {params.gtdb_arc_metadata} > {output} 2> {log}
+        scripts/calculate_eukaryotic_genome_sizes.py --taxonomy-mapping {input.taxonomy_mapping} --genome-dir {params.genome_dir} > {output} 2> {log}
         """
 
 ###########################
@@ -445,7 +429,7 @@ rule test_metapackage:
     log:
         logs_dir + "/sra/{sra}_new_test.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} pipe "
         "--forward {input.sra_1} "
@@ -477,7 +461,7 @@ rule test_old_metapackage:
     log:
         logs_dir + "/sra/{sra}_old_test.log"
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{params.singlem} pipe "
         "--forward {input.sra_1} "
@@ -500,7 +484,7 @@ rule sra_fractions_assigned_to_each_level:
         mem_mb = get_mem_mb,
         runtime = 48*60,
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     shell:
         "{singlem_bin} summarise "
         "--input-taxonomic-profile {input.profile} "
@@ -520,7 +504,7 @@ rule sra_prokaryotic_fraction:
     params:
         metapackge = lambda wildcards: config["metapackage"] if wildcards.version == "old" else output_dir + "/metapackage/" + config["new_metapackage"],
     conda:
-        "../../singlem.yml"
+        "../new_package_creation/envs/singlem.yml"
     log:
         logs_dir + "/sra/{sra}_{version}_smf.log"
     shell:

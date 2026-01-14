@@ -4,11 +4,11 @@ metapackage = config['metapackage_path']
 spkgs = config['singlem_packages'] if 'singlem_packages' in config else {}
 test_file = config['test_file'] if 'test_file' in config else None
 
-taxonomy_database_name = '--taxonomy-database-name ' + config['taxonomy_database_name'] if 'taxonomy_database_name' in config else ''
-taxonomy_database_version = '--taxonomy-database-version ' + config['taxonomy_database_version'] if 'taxonomy_database_version' in config else ''
-diamond_prefilter_performance_params = '--diamond-prefilter-performance-parameters ' + config['diamond_prefilter_performance_params'] if 'diamond_prefilter_performance_params' in config else ''
-diamond_assign_taxonomy_performance_params = '--diamond-taxonomy-assignment-performance-parameters ' + config['diamond_assign_taxonomy_performance_params'] if 'diamond_assign_taxonomy_performance_params' in config else ''
-makeidx_sensitivity_params = '--makeidx-sensitivity-params ' + config['makeidx_sensitivity_params'] if 'makeidx_sensitivity_params' in config else ''
+taxonomy_database_name = ['--taxonomy-database-name', config['taxonomy_database_name']] if 'taxonomy_database_name' in config else []
+taxonomy_database_version = ['--taxonomy-database-version', config['taxonomy_database_version']] if 'taxonomy_database_version' in config else []
+diamond_prefilter_performance_params = ['--diamond-prefilter-performance-parameters', config['diamond_prefilter_performance_params']] if 'diamond_prefilter_performance_params' in config else []
+diamond_assign_taxonomy_performance_params = ['--diamond-taxonomy-assignment-performance-parameters', config['diamond_assign_taxonomy_performance_params']] if 'diamond_assign_taxonomy_performance_params' in config else []
+makeidx_sensitivity_params = ['--makeidx-sensitivity-params', config['makeidx_sensitivity_params']] if 'makeidx_sensitivity_params' in config else []
 
 output_directory = config['singlem_new_metapackage_working_directory'] if 'singlem_new_metapackage_working_directory' in config else "singlem_new_metapackage_working_directory"
 
@@ -118,7 +118,7 @@ rule singlem_seqs:
         "envs/singlem.yml"
     shell:
         # There's an unreleased fix post 0.16.0
-        "~/git/singlem/bin/singlem seqs --alignment {input.alignment} --alignment-type aa --hmm {params.hmm_file} >{output.window_position_file} 2> {log}"
+        "singlem seqs --alignment {input.alignment} --alignment-type aa --hmm {params.hmm_file} >{output.window_position_file} 2> {log}"
 
 rule singlem_create:
     input:
@@ -138,7 +138,7 @@ rule singlem_create:
         "envs/singlem.yml"
     shell:
         # There's an unreleased fix post 0.16.0
-        "~/git/singlem/bin/singlem create --input-graftm-package {input.gpkg} --output {output.spkg} --target-domains {params.target_domains} --hmm-position `cat {input.window_position_file}` --gene-description '{params.gene_description}' --force --input-taxonomy {params.taxonomy_file} 2> {log}"
+        "singlem create --input-graftm-package {input.gpkg} --output {output.spkg} --target-domains {params.target_domains} --hmm-position `cat {input.window_position_file}` --gene-description '{params.gene_description}' --force --input-taxonomy {params.taxonomy_file} 2> {log}"
 
 def get_regenerate_decoy_args():
     if 'decoy_sequences' in config:
@@ -164,7 +164,7 @@ rule add_decoy_sequences_via_regenerate:
         spkg_tax = lambda wildcards: spkgs[wildcards.name]['taxonomy_file'],
     shell: # "--sequence-prefix {params.sequence_prefix} "
         # Fix post 0.16.0
-        "~/git/singlem/bin/singlem regenerate "
+        "singlem regenerate "
         "--input-singlem-package {input.spkg} "
         "--input-sequences {params.spkg_seq} "
         "--input-taxonomy {params.spkg_tax} "
@@ -185,21 +185,24 @@ rule chainsaw:
         "envs/singlem.yml"
     shell:
         # There's an unreleased fix post 0.16.0
-        "~/git/singlem/bin/singlem chainsaw --input-singlem-package {input.spkg} --output-singlem-package {output.spkg} 2> {log}"
+        "singlem chainsaw --input-singlem-package {input.spkg} --output-singlem-package {output.spkg} 2> {log}"
 
 rule create_metapackage:
     input:
         spkgs = [os.path.join(output_directory, "chainsaw", f"{name}.spkg") for name in spkgs.keys()],
         done = [os.path.join(output_directory, "done", f"{name}.chainsaw.done") for name in spkgs.keys()],
-        taxonomy_database = taxonomy_database_name,
-        taxonomy_version = taxonomy_database_version,
-        diamond_prefilter_performance_params = diamond_prefilter_performance_params,
-        diamond_assign_taxonomy_performance_params = diamond_assign_taxonomy_performance_params,
-        makeidx_sensitivity_params = makeidx_sensitivity_params,
         # sdb = os.path.join(output_directory, "a.sdb") #TODO
     output:
         metapackage = directory(metapackage),
         done = touch(os.path.join(output_directory, "done", "create_metapackage.done"))
+    params:
+        extra_args = ' '.join(
+            taxonomy_database_name + 
+            taxonomy_database_version + 
+            diamond_prefilter_performance_params + 
+            diamond_assign_taxonomy_performance_params + 
+            makeidx_sensitivity_params
+        )
     log:
         log = os.path.join(output_directory, "logs", "create_metapackage.log")
     benchmark: os.path.join(output_directory, "benchmarks", "create_metapackage.benchmark")
@@ -209,7 +212,7 @@ rule create_metapackage:
     shell:
         # "singlem metapackage --singlem-package {input.spkg} --nucleotide-sdb {input.sdb} --no-taxon-genome-lengths --metapackage {output.metapackage} --threads {threads} 2> {log}"
         # "singlem metapackage --singlem-packages {input.spkgs} --no-nucleotide-sdb --no-taxon-genome-lengths --metapackage {output.metapackage} --threads {threads} 2> {log}"
-        "singlem metapackage --singlem-packages {input.spkgs} --no-nucleotide-sdb --no-taxon-genome-lengths --metapackage {output.metapackage} --threads {threads} {input.taxonomy_database} {input.taxonomy_version} {input.diamond_prefilter_performance_params} {input.diamond_assign_taxonomy_performance_params} {input.makeidx_sensitivity_params} 2> {log}"
+        "singlem metapackage --singlem-packages {input.spkgs} --no-nucleotide-sdb --no-taxon-genome-lengths --metapackage {output.metapackage} --threads {threads} {params.extra_args} 2> {log}"
 
 rule test_metapackage:
     input:

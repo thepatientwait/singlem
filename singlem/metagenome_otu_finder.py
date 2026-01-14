@@ -90,13 +90,23 @@ class MetagenomeOtuFinder:
 
     def _find_lower_case_columns(self, protein_alignment):
         lower_cases = [False]*len(protein_alignment[0].seq)
-        lower_case_chars = re.compile(r'[a-z]')
+        lower_case_chars = re.compile(r'[a-z\*]')
         for pro in protein_alignment:
             for i, aa in enumerate(pro.seq):
                 if lower_case_chars.match(aa):
                     if i >= len(lower_cases):
                         raise Exception("Unexpectedly found sequence with long length in alignment: {} / {}", pro.name, pro.seq)
                     lower_cases[i] = True
+        return [i for i, is_lower in enumerate(lower_cases) if is_lower]
+
+
+        
+        # Also mark gap-only columns as ignored
+        for i in range(len(protein_alignment[0].seq)):
+            chars_at_pos = [seq.seq[i] for seq in protein_alignment]
+            if all(c == '-' for c in chars_at_pos):
+                lower_cases[i] = True
+        
         return [i for i, is_lower in enumerate(lower_cases) if is_lower]
 
     def find_best_window(self, alignment, stretch_length, is_protein_alignment, hmm_path):

@@ -1,9 +1,48 @@
 channels:
   - conda-forge
   - bioconda
-  - defaults
 dependencies:
+  - python>=3.7
+  - coreutils
+  - bash
+  - diamond>=2.1.15
+  - biopython
+  - hmmer
+  - orfm
+  - mfqe
+  - extern
+  - graftm
+  - krona
+  - pplacer
+  - sra-tools
+  - ncbi-ngs-sdk
+  - sqlite
+  - squarify
+  - mafft
+  - seqmagick
+  - expressbetadiversity
+  - cd-hit
+  - fasttree
+  - fastalite
+  - jinja2
   - pip
-  - python
-  - singlem >= 0.15.0
-  
+  - sqlalchemy
+  - pandas
+  - bird_tool_utils_python>=0.6.0
+  - smafa
+  - pyranges
+  - polars
+  - prodigal
+  - tqdm
+  - pyarrow
+  - galah>=0.4.0
+  - sqlparse
+  - zenodo_backpack>=0.4.0
+  - pytest
+  - ipython
+  - toml
+  - python-build
+  - setuptools-scm
+  - gtdbtk=2.4.1
+  - pip:
+    - -e /home/n9985158/phd/euk-singlem/singlem

@@ -45,6 +45,14 @@ num_threads = snakemake.threads
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s: %(message)s', datefmt='%Y/%m/%d %I:%M:%S %p')
 
+# Check if tigrfams is empty or not provided
+if not tigrfams or tigrfams == "":
+    logging.info("No TIGRfam database provided, skipping TIGRfam search")
+    # Create empty output file to satisfy snakemake
+    with open(snakemake.output[0], 'w') as _: 
+        pass
+    exit(0)
+
 logging.info(os.path.basename(__file__) + ": Processing {} genomes with {} threads".format(len(genomes), num_threads))
 
 param_sets = []

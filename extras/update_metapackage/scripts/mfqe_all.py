@@ -1,19 +1,38 @@
 
+# init
+# ----
 import os
-import logging
 import pathlib
 import extern
-from tqdm.contrib.concurrent import process_map
+from joblib import Parallel, delayed
 
-def process_a_genome(params):
-    # pfam_search, tigrfam_search, hmms_and_names, output, log = params
-    fasta, fam, output, log = params
-    logging.debug("Processing genome: " + genome)
+# logging init
+# ------------
+from log_config import configure_logger
+
+logger_name = os.path.splitext(os.path.basename(__file__))[0]
+logger = configure_logger(logger_name)
+
+# snakefile parameters
+# --------------------
+GENOMES = snakemake.params.genome_ids
+FAM_DIRECTORY = snakemake.params.fam_directory
+OUTPUT_DIR = snakemake.params.output_dir
+LOGS_DIR = snakemake.params.logs_dir
+NUM_THREADS = snakemake.threads
+OUTPUT_FILE = snakemake.output[0]
+GTDB_PROTEIN_FAA_REPS = snakemake.config['gtdb_protein_faa_reps']
+GENOME_IS_COMPRESSED = snakemake.config.get('compressed_genome_data', False)
+
+
+# functions
+# ---------
+def process_a_genome(fasta, fam, output, log, genome, genome_is_compressed):
+    logger.debug("Processing genome: " + genome)
 
     pathlib.Path(os.path.dirname(output)).mkdir(parents=True, exist_ok=True)
     pathlib.Path(os.path.dirname(log)).mkdir(parents=True, exist_ok=True)
 
-    genome_is_compressed = 'compressed_genome_data' in snakemake.config and snakemake.config['compressed_genome_data']
     if genome_is_compressed:
         input_fasta = '<(zcat {})'.format(fasta)
     else:
@@ -28,31 +47,30 @@ def process_a_genome(params):
     extern.run(cmd)
 
 
-genomes = snakemake.params.genome_ids
-fam_directory = snakemake.params.fam_directory
-# pfam_search_directory = snakemake.params.pfam_search_directory
-# tigrfam_search_directory = snakemake.params.tigrfam_search_directory
-# hmms_and_names = snakemake.params.hmms_and_names
-output_dir = snakemake.params.output_dir
-logs_dir = snakemake.params.logs_dir
-num_threads = snakemake.threads
+# main
+# ----
+def main():
+    logger.info("Processing {} genomes with {} threads".format(len(GENOMES), NUM_THREADS))
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s: %(message)s', datefmt='%Y/%m/%d %I:%M:%S %p')
+    # Prepare parameters for parallel execution
+    param_sets = []
+    for genome in GENOMES:
+        fasta = os.path.join(GTDB_PROTEIN_FAA_REPS, genome)
+        fam = os.path.join(FAM_DIRECTORY, genome + ".fam")
+        output = os.path.join(OUTPUT_DIR, genome)
+        log = os.path.join(LOGS_DIR, f"{genome}_mfqe.log")
+        param_sets.append((fasta, fam, output, log, genome, GENOME_IS_COMPRESSED))
 
-logging.info(os.path.basename(__file__) + ": Processing {} genomes with {} threads".format(len(genomes), num_threads))
+    # Use joblib for parallel processing
+    Parallel(n_jobs=NUM_THREADS, backend='threading')(
+        delayed(process_a_genome)(*params) for params in param_sets
+    )
 
-param_sets = []
-for genome in genomes:
-    fasta = os.path.join(snakemake.config['gtdb_protein_faa_reps'], genome)
-    fam = os.path.join(fam_directory, genome + ".fam")
-    output = os.path.join(output_dir, genome)
-    log = os.path.join(logs_dir, f"{genome}_mfqe.log")
-    # pfam_search, tigrfam_search, hmms_and_names, output, log
-    param_sets.append((fasta, fam, output, log))
+    logger.info('done')
 
-process_map(process_a_genome, param_sets, max_workers=num_threads, chunksize=1)
+    # touch output file
+    with open(OUTPUT_FILE, 'w') as _: pass
 
-logging.info('done')
 
-# touch snakemake.output[0]
-with open(snakemake.output[0], 'w') as _: pass
+if __name__ == '__main__':
+    main()
