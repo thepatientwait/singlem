@@ -334,21 +334,15 @@ class Metapackage:
         # calculate average number of genes per species
         if calculate_average_num_genes_per_species:
             logging.debug("Calculating average number of genes per on-target species ..")
-            total_count = 0
-            taxonomy_marker_counts = {}
+            taxonomy_per_package = []
             for pkg in singlem_packages:
                 spkg = SingleMPackage.acquire(pkg)
-                tax_hash = spkg.taxonomy_hash()
                 target_domains = spkg.target_domains()
-                for seq_id, taxonomy in tax_hash.items():
-                    if taxonomy[0].replace('d__','') in target_domains:
-                        tax = 'Root;' + ';'.join(taxonomy) # add Root so condense doesn't break
-                        if tax in taxonomy_marker_counts:
-                            taxonomy_marker_counts[tax] += 1
-                        else:
-                            taxonomy_marker_counts[tax] = 1
-                        total_count += 1
-            avg_num_genes_per_species = total_count / len(taxonomy_marker_counts)
+                taxonomy_per_package.append([
+                    'Root;' + ';'.join(taxonomy) # add Root so condense doesn't break
+                    for taxonomy in spkg.taxonomy_hash().values() if taxonomy[0].replace('d__','') in target_domains])
+            taxonomy_marker_counts = Metapackage.markers_per_genome(taxonomy_per_package)
+            avg_num_genes_per_species = sum(taxonomy_marker_counts.values()) / len(taxonomy_marker_counts)
             logging.info("Average number of genes per species: {} for {} species".format(avg_num_genes_per_species, len(taxonomy_marker_counts)))
 
         # Copy nucleotide SingleM db into output directory
@@ -544,6 +538,25 @@ class Metapackage:
         store = MetapackageReadNameStore.acquire(self._sqlite_db_path)
         return store.get_all_taxonomy_strings()
     
+    @staticmethod
+    def markers_per_genome(taxonomy_per_package):
+        """Markers an average genome of each taxonomy has in the metapackage.
+
+        ``taxonomy_per_package`` has one list per package with the taxonomy of each of its sequences. A genome
+        gives a package at most one sequence, so the largest count of a taxonomy in one package is its number of
+        genomes, and its sequences over all packages divided by that is the markers per genome. Counting
+        sequences alone makes a species with n genomes expect n times as many markers.
+        """
+        total, genomes = {}, {}
+        for taxonomies in taxonomy_per_package:
+            in_package = {}
+            for tax in taxonomies:
+                in_package[tax] = in_package.get(tax, 0) + 1
+            for tax, count in in_package.items():
+                total[tax] = total.get(tax, 0) + count
+                genomes[tax] = max(genomes.get(tax, 0), count)
+        return {tax: round(total[tax] / genomes[tax]) for tax in total}
+
     def get_taxon_marker_counts(self, taxons):
         store = MetapackageReadNameStore.acquire(self._sqlite_db_path)
         return store.get_marker_counts_of_species(taxons)
