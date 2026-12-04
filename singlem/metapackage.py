@@ -341,9 +341,10 @@ class Metapackage:
                 taxonomy_per_package.append([
                     'Root;' + ';'.join(taxonomy) # add Root so condense doesn't break
                     for taxonomy in spkg.taxonomy_hash().values() if taxonomy[0].replace('d__','') in target_domains])
-            taxonomy_marker_counts = Metapackage.markers_per_genome(taxonomy_per_package)
-            avg_num_genes_per_species = sum(taxonomy_marker_counts.values()) / len(taxonomy_marker_counts)
-            logging.info("Average number of genes per species: {} for {} species".format(avg_num_genes_per_species, len(taxonomy_marker_counts)))
+            per_species = Metapackage.markers_per_genome(taxonomy_per_package)
+            avg_num_genes_per_species = sum(per_species.values()) / len(per_species)
+            logging.info("Average number of genes per species: {} for {} species".format(avg_num_genes_per_species, len(per_species)))
+            taxonomy_marker_counts = Metapackage.markers_per_rank(taxonomy_per_package)
 
         # Copy nucleotide SingleM db into output directory
         if nucleotide_sdb:
@@ -539,13 +540,11 @@ class Metapackage:
         return store.get_all_taxonomy_strings()
     
     @staticmethod
-    def markers_per_genome(taxonomy_per_package):
-        """Markers an average genome of each taxonomy has in the metapackage.
+    def _sequences_and_genomes(taxonomy_per_package):
+        """Per taxonomy: its sequences over all packages, and its number of genomes.
 
         ``taxonomy_per_package`` has one list per package with the taxonomy of each of its sequences. A genome
-        gives a package at most one sequence, so the largest count of a taxonomy in one package is its number of
-        genomes, and its sequences over all packages divided by that is the markers per genome. Counting
-        sequences alone makes a species with n genomes expect n times as many markers.
+        gives a package at most one sequence, so the largest count of a taxonomy in one package is its number of genomes.
         """
         total, genomes = {}, {}
         for taxonomies in taxonomy_per_package:
@@ -555,15 +554,38 @@ class Metapackage:
             for tax, count in in_package.items():
                 total[tax] = total.get(tax, 0) + count
                 genomes[tax] = max(genomes.get(tax, 0), count)
+        return total, genomes
+
+    @staticmethod
+    def markers_per_genome(taxonomy_per_package):
+        """Markers an average genome of each taxonomy has in the metapackage (sequences over genomes, not sequences:
+        counting sequences alone makes a species with n genomes expect n times as many markers)."""
+        total, genomes = Metapackage._sequences_and_genomes(taxonomy_per_package)
         return {tax: round(total[tax] / genomes[tax]) for tax in total}
+
+    @staticmethod
+    def markers_per_rank(taxonomy_per_package):
+        """``markers_per_genome`` for the taxonomies of the sequences and for every higher rank, the taxonomy cut after
+        each rank (down to 'Root'): the markers an average genome below that taxon has. Condense divides by it, so a lineage
+        with few usable markers is not under-counted at genus and above."""
+        total, genomes = Metapackage._sequences_and_genomes(taxonomy_per_package)
+        rank_total, rank_genomes = dict(total), dict(genomes)
+        for tax in total:
+            parts = tax.split(';')
+            for i in range(1, len(parts)):
+                prefix = ';'.join(parts[:i])
+                rank_total[prefix] = rank_total.get(prefix, 0) + total[tax]
+                rank_genomes[prefix] = rank_genomes.get(prefix, 0) + genomes[tax]
+        return {tax: round(rank_total[tax] / rank_genomes[tax]) for tax in rank_total}
 
     def get_taxon_marker_counts(self, taxons):
         store = MetapackageReadNameStore.acquire(self._sqlite_db_path)
         return store.get_marker_counts_of_species(taxons)
     
     def get_all_taxon_marker_counts(self):
-        store = MetapackageReadNameStore.acquire(self._sqlite_db_path)
-        return store.get_all_marker_counts()
+        if getattr(self, '_all_taxon_marker_counts', None) is None: # read once, not once per sample
+            self._all_taxon_marker_counts = MetapackageReadNameStore.acquire(self._sqlite_db_path).get_all_marker_counts()
+        return self._all_taxon_marker_counts
 
     def nucleotide_sdb(self):
         # import here so that we avoid tensorflow dependency if not needed

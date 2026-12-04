@@ -188,6 +188,42 @@ class Tests(unittest.TestCase):
             best_hit_taxonomy_sets[0]
         )
 
+    def test_apply_genus_expectation_maximization_core_uses_the_genus_marker_count(self):
+        otus = ArchiveOtuTable()
+        otus.fields = ArchiveOtuTable.FIELDS_VERSION4
+        otus.data = [
+            str.split('g1 sample1 seq1')+[1,1.05,'','','','','',['Root;d__Viruses;p;c;o;f;tax1'],DIAMOND_ASSIGNMENT_METHOD]
+        ]
+        # the average of all species is 3 markers, but this genus has 1: its abundance is not divided by 3
+        with_genus_count = Condenser()._apply_genus_expectation_maximization_core(
+            otus, 0, {'Viruses': ['g1']}, avg_num_genes_per_species=3, taxon_marker_counts={'Root;d__Viruses;p;c;o;f;tax1': 1})
+        self.assertEqual({'Root;d__Viruses;p;c;o;f;tax1': 1.05}, with_genus_count[0])
+        without = Condenser()._apply_genus_expectation_maximization_core(otus, 0, {'Viruses': ['g1']}, avg_num_genes_per_species=3)
+        self.assertEqual({'Root;d__Viruses;p;c;o;f;tax1': 0.35}, without[0])
+
+    def test_condense_uses_the_marker_count_of_each_rank(self):
+        taxonomy = 'Root;d__Eukarya;p__P;c__C;o__O;f__F;g__G;s__S'
+        def condense(taxon_marker_counts):
+            otus = ArchiveOtuTable()
+            otus.fields = ArchiveOtuTable.FIELDS_VERSION4
+            otus.data = [str.split('g1 sample1 seq1')+[1,1.0,taxonomy.replace(';', '; '),'','','','',[taxonomy],QUERY_BASED_ASSIGNMENT_METHOD]]
+            tree = Condenser()._condense_domain_to_species(
+                'sample1', otus, {'g1': ['Eukarya']}, {'Eukarya': ['g1']}, 0, 0, 4, taxon_marker_counts)
+            return {';'.join(n.get_taxonomy()): n.coverage for n in tree.breadth_first_iter()}
+        # one marker with coverage 1 is seen. The profile holds the coverage a taxon has beyond its children.
+        # The species expects 2 markers (abundance 0.5), the genus and every rank above it 1 (abundance 1): the genus keeps 0.5
+        counts = {taxonomy: 2}
+        for rank in range(1, 8):
+            counts[';'.join(taxonomy.split(';')[:rank])] = 1
+        genus = 'Root;d__Eukarya;p__P;c__C;o__O;f__F;g__G'
+        per_rank = condense(counts)
+        self.assertEqual(0.5, per_rank[taxonomy])
+        self.assertEqual(0.5, per_rank[genus])
+        # a metapackage with counts for species only: the genus divides by the average (4), 0.25, below its species: nothing left
+        species_only = condense({taxonomy: 2})
+        self.assertEqual(0.5, species_only[taxonomy])
+        self.assertEqual(0, species_only[genus])
+
 if __name__ == "__main__":
     import logging
     # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s %(levelname)s: %(message)s', datefmt='%m/%d/%Y %I:%M:%S %p')

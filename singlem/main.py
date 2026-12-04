@@ -627,7 +627,7 @@ def main():
     create_parser.add_argument('--window-size', metavar="INTEGER",
         help="Length of NUCLEOTIDE residues in the window, counting only those that match the HMM [default: {}]".format(DEFAULT_WINDOW_SIZE),
         default=DEFAULT_WINDOW_SIZE, type=int)
-    create_parser.add_argument('--target-domains', nargs='+', help="Input domains targeted by this package e.g. 'Archaea', 'Bacteria', 'Eukaryota' or 'Viruses'. Input with multiple domains must be space separated.", required=True)
+    create_parser.add_argument('--target-domains', nargs='+', help="Input domains targeted by this package e.g. 'Archaea', 'Bacteria', 'Eukaryota', 'Eukarya' or 'Viruses'. Input with multiple domains must be space separated.", required=True)
     create_parser.add_argument('--gene-description', metavar="STRING", help="Input free form text description of this marker package, for use with 'singlem metapackage --describe'.", required=True, type=str)
     create_parser.add_argument('--force', action='store_true', help='Overwrite output path if it already exists [default: false]')
 
@@ -810,7 +810,7 @@ def main():
             assignment_singlem_db = args.assignment_singlem_db,
             output_taxonomic_profile = args.taxonomic_profile,
             output_taxonomic_profile_krona = args.taxonomic_profile_krona,
-            viral_profile_output = False,
+            viral_profile_output = None,
             exclude_off_target_hits = args.exclude_off_target_hits,
             min_taxon_coverage = get_min_taxon_coverage(args),
             max_species_divergence = args.max_species_divergence
@@ -1370,7 +1370,7 @@ def main():
             raise Exception("Either a krona or OTU table output must be specified for condense.")
         Condenser().condense(
             input_streaming_otu_table = otus,
-            viral_mode = False,
+            viral_mode = None,
             metapackage_path = args.metapackage,
             trim_percent = args.trim_percent,
             output_otu_table = args.taxonomic_profile,

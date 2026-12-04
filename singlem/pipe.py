@@ -50,7 +50,7 @@ class SearchPipe:
         archive_otu_table = kwargs.pop('archive_otu_table', None)
         output_taxonomic_profile = kwargs.pop('output_taxonomic_profile', None)
         output_taxonomic_profile_krona = kwargs.pop('output_taxonomic_profile_krona', None)
-        viral_profile_output = kwargs.pop('viral_profile_output', False)
+        viral_profile_output = kwargs.pop('viral_profile_output', None) # None: on when the metapackage has marker counts
         exclude_off_target_hits = kwargs.pop('exclude_off_target_hits', False)
         output_extras = kwargs.pop('output_extras', False)
         min_taxon_coverage = kwargs.pop('min_taxon_coverage', None)

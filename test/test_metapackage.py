@@ -59,6 +59,23 @@ class Tests(unittest.TestCase):
                 self.assertEqual('{"singlem_metapackage_version": 6, "singlem_packages": ["4.11.22seqs.v3_archaea_targetted.gpkg.spkg"], "prefilter_db_path": "prefilter.fna.dmnd", "nucleotide_sdb": "a.sdb", "sqlite_db_path_key": "read_taxonomies.sqlite3", "taxon_genome_lengths": null, "taxonomy_database_name": "custom_taxonomy_database", "taxonomy_database_version": null, "diamond_prefilter_performance_parameters": "--block-size 0.5 --target-indexed -c1", "diamond_taxonomy_assignment_performance_parameters": "--block-size 0.5 --target-indexed -c1", "makeidx_sensitivity_params": null, "avg_num_genes_per_species": null}',
                 con.read())
 
+    def test_metapackage_marker_counts_for_every_rank(self):
+        with tempfile.TemporaryDirectory(prefix='singlem') as f:
+            cmd = "{} metapackage --singlem-packages test/data/4.11.22seqs.gpkg.spkg --no-nucleotide-sdb --no-taxon-genome-lengths --calculate-average-num-genes-per-species --metapackage {}/a.smpkg".format(
+                path_to_script, f
+            )
+            extern.run(cmd)
+            mp = Metapackage.acquire(os.path.join(f, 'a.smpkg'))
+            counts = mp.get_all_taxon_marker_counts()
+            species = [t for t in counts if t.count(';') == 7]
+            self.assertTrue(len(species) > 1)
+            self.assertIn('Root', counts)
+            # every rank above a species has a count, and the average of the species is the metapackage's
+            for taxon in species:
+                for i in range(1, 8):
+                    self.assertIn(';'.join(taxon.split(';')[:i]), counts)
+            self.assertAlmostEqual(sum(counts[t] for t in species) / len(species), mp.avg_num_genes_per_species())
+
     def test_metapackage_read_name_store(self):
         with tempfile.TemporaryDirectory(prefix='singlem') as f:
             cmd = "{} metapackage --singlem-packages test/data/4.11.22seqs.gpkg.spkg --nucleotide-sdb test/data/4.11.22seqs.gpkg.spkg.smpkg/22seqs.sdb --metapackage {}/a.smpkg --no-taxon-genome-lengths".format(

@@ -68,7 +68,7 @@ class Condenser:
 
     def _condense_to_otu_table(self, metapackage, **kwargs):
         input_otu_table = kwargs.pop('input_streaming_otu_table')
-        viral_mode = kwargs.pop('viral_mode', False)
+        viral_mode = kwargs.pop('viral_mode', None) # None: on when the metapackage has marker counts
         trim_percent = kwargs.pop('trim_percent', DEFAULT_TRIM_PERCENT) / 100
         min_taxon_coverage = kwargs.pop('min_taxon_coverage', DEFAULT_MIN_TAXON_COVERAGE)
         # apply_expectation_maximisation = kwargs.pop('apply_expectation_maximisation')
@@ -77,8 +77,11 @@ class Condenser:
             raise Exception("Unexpected arguments detected: %s" % kwargs)
         logging.info("Using minimum taxon coverage of {}".format(min_taxon_coverage))
 
+        if viral_mode is None:
+            viral_mode = metapackage.avg_num_genes_per_species() is not None
+
         markers = {} # set of markers used to the domains they target
-        target_domains = {"Archaea": [], "Bacteria": [], "Eukaryota": [], "Viruses": []}
+        target_domains = {"Archaea": [], "Bacteria": [], "Eukaryota": [], "Eukarya": [], "Viruses": []}
         
         for spkg in metapackage.singlem_packages:
             # ensure v3 packages
@@ -92,8 +95,8 @@ class Condenser:
                     target_domains["Archaea"] += [marker_name]
                 elif domain == "Bacteria":
                     target_domains["Bacteria"] += [marker_name]
-                elif domain == "Eukaryota":
-                    target_domains["Eukaryota"] += [marker_name]
+                elif domain in ("Eukaryota", "Eukarya"):
+                    target_domains[domain] += [marker_name]
                 elif domain == "Viruses":
                     target_domains["Viruses"] += [marker_name]
                 else:
@@ -141,7 +144,11 @@ class Condenser:
                     for best_hit in o.equal_best_hit_taxonomies():
                         query_best_hits.add(best_hit.replace('; ',';')) # pre-emptively strip to avoid issues with whitespace
             # query_best_hits = [o.equal_best_hit_taxonomies() for o in sample_otus if o.taxonomy_assignment_method() == QUERY_BASED_ASSIGNMENT_METHOD]
-            taxon_marker_counts = metapackage.get_taxon_marker_counts(query_best_hits)
+            taxon_marker_counts = metapackage.get_all_taxon_marker_counts() # every rank, not only the species hit
+            missing = query_best_hits - set(taxon_marker_counts)
+            if missing:
+                raise Exception("Found {} of {} best hit taxons in the metapackage marker counts, e.g. {}".format(
+                    len(query_best_hits) - len(missing), len(query_best_hits), sorted(missing)[:3]))
 
         if apply_query_expectation_maximisation:
             sample_otus = self._apply_species_expectation_maximization(sample_otus, trim_percent, target_domains, taxon_marker_counts)
@@ -153,7 +160,7 @@ class Condenser:
             # logging.info("Total coverage: {}".format(sum([o.coverage for o in sample_otus])))
             # import pickle; pickle.dump(sample_otus, open("real_data/sample_otus.pkl", "wb"))
             # import pickle; sample_otus = pickle.load(open('real_data/sample_otus.pkl','rb'))
-            sample_otus = self._apply_genus_expectation_maximization(sample_otus, target_domains, avg_num_genes_per_species)
+            sample_otus = self._apply_genus_expectation_maximization(sample_otus, target_domains, avg_num_genes_per_species, taxon_marker_counts)
             logging.debug("Total OTU coverage: {}".format(sum([o.coverage for o in sample_otus])))
 
         if output_after_em_otu_table:
@@ -221,8 +228,8 @@ class Condenser:
                 for seq_id_list in otu.equal_best_hit_taxonomies():
                     for seq_id in seq_id_list:
                         taxon_name = sequence_id_to_taxon[seq_id]
-                        if not taxon_name[-2].startswith('g__'):
-                            if not taxon_name[0] == 'd__Eukaryota':
+                        if len(taxon_name) < 2 or not taxon_name[-2].startswith('g__'):
+                            if taxon_name[0] not in ('d__Eukaryota', 'd__Eukarya', 'd__Bacteria'): # Bacteria: decoys labelled only with their domain
                                 raise Exception("Expected genus level taxon, but found {}, from ID {}".format(taxon_name, seq_id))
                             else:
                                 # This can happen when taxonomy is overall
@@ -320,8 +327,11 @@ class Condenser:
                 # Calculate stat for this set of markers
                 if avg_num_genes_per_species is not None: # Running in viral mode
                     m_coverages = [m.get_full_coverage() for m in node_list]
+                    taxon = ';'.join(taxonomy)
                     if taxon_marker_counts is not None and len(taxonomy) == 8: # 8 ranks including Root for species-level taxonomy
-                        total_num_markers = taxon_marker_counts[';'.join(node_list[0].get_taxonomy())]
+                        total_num_markers = taxon_marker_counts[taxon]
+                    elif taxon_marker_counts is not None and taxon in taxon_marker_counts: # higher rank, metapackage with counts for every rank
+                        total_num_markers = max(taxon_marker_counts[taxon], len(m_coverages))
                     else:
                         total_num_markers = max(avg_num_genes_per_species, len(m_coverages))
                 abundance = self.calculate_abundance(
@@ -425,12 +435,12 @@ class Condenser:
 
         return domain in markers[otu.marker]
 
-    def _apply_genus_expectation_maximization(self, sample_otus, genes_per_domain, avg_num_genes_per_species=None):
+    def _apply_genus_expectation_maximization(self, sample_otus, genes_per_domain, avg_num_genes_per_species=None, taxon_marker_counts=None):
         logging.info("Applying genus-wise expectation maximization algorithm to OTU table")
         
         logging.debug("Total coverage by query: {}".format(sum([o.coverage for o in sample_otus if o.taxonomy_assignment_method() == QUERY_BASED_ASSIGNMENT_METHOD])))
         logging.debug("Total coverage by diamond: {}".format(sum([o.coverage for o in sample_otus if o.taxonomy_assignment_method() == DIAMOND_ASSIGNMENT_METHOD])))
-        core_return = self._apply_genus_expectation_maximization_core(sample_otus, 0, genes_per_domain, avg_num_genes_per_species)
+        core_return = self._apply_genus_expectation_maximization_core(sample_otus, 0, genes_per_domain, avg_num_genes_per_species, taxon_marker_counts=taxon_marker_counts)
         logging.debug("Total coverage by query: {}".format(sum([o.coverage for o in sample_otus if o.taxonomy_assignment_method() == QUERY_BASED_ASSIGNMENT_METHOD])))
         logging.debug("Total coverage by diamond: {}".format(sum([o.coverage for o in sample_otus if o.taxonomy_assignment_method() == DIAMOND_ASSIGNMENT_METHOD])))
 
@@ -452,7 +462,7 @@ class Condenser:
         logging.info("Finished genus expectation maximization")
         return demux_otus
     
-    def _apply_genus_expectation_maximization_core(self, sample_otus, trim_percent, genes_per_domain, avg_num_genes_per_species=None):
+    def _apply_genus_expectation_maximization_core(self, sample_otus, trim_percent, genes_per_domain, avg_num_genes_per_species=None, taxon_marker_counts=None):
         def best_hit_genera_from_otu(otu):
             # The DIAMOND assignments are already truncated to genus level.
             # But the query-based ones go to species level.
@@ -518,7 +528,8 @@ class Condenser:
             next_genus_to_coverage = {}
             for tax, gene_to_coverage in next_genus_to_gene_to_coverage.items():
                 if avg_num_genes_per_species is not None:
-                    num_markers = avg_num_genes_per_species
+                    # the genus' own count when the metapackage has one for every rank, else the average of all species
+                    num_markers = max((taxon_marker_counts or {}).get(tax.replace('; ', ';'), avg_num_genes_per_species), len(gene_to_coverage))
                 else:
                     num_markers = len(genes_per_domain[tax.split(';')[1].strip().replace('d__','')])
                 logging.debug("Using {} markers for OTU taxonomy {}, with coverages {}".format(num_markers, tax, gene_to_coverage.values()))

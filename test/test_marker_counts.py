@@ -18,6 +18,18 @@ class Tests(unittest.TestCase):
         packages = [['Root;s__a'] * 3, ['Root;s__a'] * 2 + ['Root;s__b']]
         self.assertEqual({'Root;s__a': 2, 'Root;s__b': 1}, Metapackage.markers_per_genome(packages))
 
+    def test_every_rank_counts_the_markers_of_its_genomes(self):
+        # genus g__a: species s__a1 (2 genomes, markers 1 and 2: 3 sequences) and s__a2 (1 genome, marker 1 only); genus g__b: one genome with 2 markers
+        a1, a2, b = 'Root;d__E;g__a;s__a1', 'Root;d__E;g__a;s__a2', 'Root;d__E;g__b;s__b'
+        packages = [[a1, a1, a2, b], [a1, b]]
+        counts = Metapackage.markers_per_rank(packages)
+        self.assertEqual({a1: 2, a2: 1, b: 2}, {t: counts[t] for t in (a1, a2, b)})
+        self.assertEqual(round(4 / 3), counts['Root;d__E;g__a'])         # 4 sequences, 3 genomes
+        self.assertEqual(2, counts['Root;d__E;g__b'])
+        self.assertEqual(round(6 / 4), counts['Root'])                   # 6 sequences, 4 genomes
+        self.assertEqual(counts['Root;d__E'], counts['Root'])
+        self.assertEqual({a1: 2, a2: 1, b: 2}, Metapackage.markers_per_genome(packages))
+
 
 if __name__ == "__main__":
     unittest.main()
