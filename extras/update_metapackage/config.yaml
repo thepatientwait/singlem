@@ -1,0 +1,47 @@
+# Configuration for updating eukaryotic metapackage with nucleotide SDB
+# Based on the existing metapackage from metapackage_workflow
+
+max_threads: 16
+compressed_genome_data: true  # Assuming your genomes are gzipped
+
+# Input nucleotide sequences (from your downloaded genomes)
+gtdb_protein_fna_reps: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/genomes
+
+# Output configuration
+output_dir: /home/n9985158/phd/euk-singlem/metapackage_update_output
+metapackage: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/singlem_metapackage/eukaryote.smpkg
+new_metapackage: eukaryote_with_nucleotide_sdb.smpkg
+new_version_number: 1.1.0
+
+# Protein sequences (from your BUSCO aggregation)
+gtdb_protein_faa_reps: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/singlem_input
+
+# Taxonomy files (from your workflow)
+gtdb_bac_tax: null  # Not applicable for eukaryotes
+gtdb_arc_tax: null  # Not applicable for eukaryotes
+
+# External databases - you mentioned you can get UniProt
+# Download these files:
+# wget https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz
+# wget https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/idmapping/by_organism/EUKARYOTA_559292_idmapping.dat.gz
+uniprot_seq: /home/n9985158/phd/euk-singlem/data/uniprot_sprot.fasta
+uniprot_tax: /home/n9985158/phd/euk-singlem/data/uniprot_taxonomy.tsv
+
+# HMM databases - set to null since you don't have them
+pfams: null
+tigrfams: null
+
+# Test sequences (optional - comment out if you don't have test data)
+# sra_seqs_1:
+#   test_sample: /path/to/test_R1.fastq
+# sra_seqs_2:
+#   test_sample: /path/to/test_R2.fastq
+
+# Taxonomy metadata
+taxonomy_database_name: "NCBI"
+taxonomy_database_version: "2026-01"
+
+# Additional settings
+taxonomy_database_sha256: null  # Will be calculated automatically
+singlem_version: null  # Will use current version
+new_metapackage_sha256: null  # Will be calculated

@@ -1,0 +1,33 @@
+max_threads: 16
+compressed_genome_data: true
+output_dir: /home/n9985158/phd/euk-singlem/update_metapackage_output
+
+# Your existing eukaryotic metapackage
+metapackage: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/singlem_metapackage/eukaryote.smpkg
+
+# New metapackage details
+new_metapackage: eukaryote_with_nucleotide_sdb.smpkg
+new_version_number: 2.0.0
+
+# Genome data paths - point to your original genome files
+gtdb_protein_faa_reps: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/genomes
+gtdb_protein_fna_reps: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/genomes
+
+# Taxonomy mapping from your metapackage workflow
+taxonomy_mapping: /home/n9985158/phd/euk-singlem/metapackage_workflow/outputs/metadata/taxonomy_mapping.tsv
+
+# UniProt data (download with your script)
+uniprot_seq: /home/n9985158/phd/euk-singlem/data/uniprot_sprot.fasta
+uniprot_tax: /home/n9985158/phd/euk-singlem/data/uniprot_sprot_taxonomy.tsv
+
+# Skip HMM databases since you don't have them
+pfams: /work/microbiome/msingle/sam/HMMs/Pfam
+tigrfams: /work/microbiome/msingle/sam/HMMs/TIGRfams.HMM
+
+# Taxonomy database info
+taxonomy_database_name: "NCBI"
+taxonomy_database_version: "2026-01"
+
+# Optional test sequences (can be empty for now)
+sra_seqs_1: {}
+sra_seqs_2: {}
