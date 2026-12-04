@@ -47,6 +47,7 @@ class Metapackage:
     DIAMOND_TAXONOMY_ASSIGNMENT_PERFORMANCE_PARAMETERS = 'diamond_taxonomy_assignment_performance_parameters'
     MAKEIDX_SENSITIVITY_PARAMS = 'makeidx_sensitivity_params'
     AVG_NUM_GENES_PER_SPECIES = 'avg_num_genes_per_species'
+    TRANSLATION_TABLE = 'translation_table'
 
     _CURRENT_FORMAT_VERSION = 6
 
@@ -220,6 +221,7 @@ class Metapackage:
                 mpkg._avg_num_genes_per_species = contents_hash.get(Metapackage.AVG_NUM_GENES_PER_SPECIES, None)
             else:
                 mpkg._avg_num_genes_per_species = None
+            mpkg._translation_table = contents_hash.get(Metapackage.TRANSLATION_TABLE, None)
         return mpkg
 
     @staticmethod
@@ -304,6 +306,7 @@ class Metapackage:
         diamond_taxonomy_assignment_performance_parameters = kwargs.pop('diamond_taxonomy_assignment_performance_parameters')
         makeidx_sensitivity_params = kwargs.pop('makeidx_sensitivity_params')
         calculate_average_num_genes_per_species = kwargs.pop('calculate_average_num_genes_per_species', False)
+        translation_table = kwargs.pop('translation_table', None)
 
         if len(kwargs) > 0:
             raise Exception("Unexpected arguments detected: %s" % kwargs)
@@ -427,6 +430,9 @@ class Metapackage:
                         Metapackage.MAKEIDX_SENSITIVITY_PARAMS: makeidx_sensitivity_params,
                         Metapackage.AVG_NUM_GENES_PER_SPECIES: avg_num_genes_per_species,
                         }
+
+        if translation_table is not None: # only written when set, so older readers and the contents of other metapackages are unchanged
+            contents_hash[Metapackage.TRANSLATION_TABLE] = translation_table
 
         # save contents file
         with open(os.path.join(output_path, Metapackage._CONTENTS_FILE_NAME), 'w') as f:
@@ -647,6 +653,10 @@ class Metapackage:
             # Happens when version < 5 or metapackage created from spkgs directly
             return None
     
+    def translation_table(self):
+        """The NCBI translation table reads should be searched with by default, or None."""
+        return getattr(self, '_translation_table', None)
+
     def avg_num_genes_per_species(self):
         try:
             return self._avg_num_genes_per_species

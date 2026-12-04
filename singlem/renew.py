@@ -40,6 +40,8 @@ class Renew:
         if len(kwargs) > 0:
             raise Exception("Unexpected arguments detected: %s" % kwargs)
         kwargs['metapackage_object'] = metapackage
+        if translation_table is None:
+            translation_table = metapackage.translation_table() or SearchPipe.DEFAULT_TRANSLATION_TABLE
 
         if assignment_singlem_db is None:
             assignment_singlem_db = metapackage.nucleotide_sdb_path()

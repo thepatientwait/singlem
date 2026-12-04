@@ -159,7 +159,7 @@ class SearchPipe:
         evalue = kwargs.pop('evalue', SearchPipe.DEFAULT_HMMSEARCH_EVALUE)
         min_orf_length = kwargs.pop('min_orf_length', SearchPipe.DEFAULT_MIN_ORF_LENGTH)
         restrict_read_length = kwargs.pop('restrict_read_length', None)
-        translation_table = kwargs.pop('translation_table', SearchPipe.DEFAULT_TRANSLATION_TABLE)
+        translation_table = kwargs.pop('translation_table', None) # None: the metapackage's, else the default
         filter_minimum_protein = kwargs.pop('filter_minimum_protein', SearchPipe.DEFAULT_FILTER_MINIMUM_PROTEIN)
         filter_minimum_nucleotide = kwargs.pop('filter_minimum_nucleotide', SearchPipe.DEFAULT_FILTER_MINIMUM_NUCLEOTIDE)
         include_inserts = kwargs.pop('include_inserts', False)
@@ -195,6 +195,10 @@ class SearchPipe:
 
         if metapackage_object:
             hmms = metapackage_object
+            if translation_table is None:
+                translation_table = metapackage_object.translation_table() or SearchPipe.DEFAULT_TRANSLATION_TABLE
+                logging.info("Using translation table {}".format(translation_table))
+                self._translation_table = translation_table
             if assignment_singlem_db is None:
                 assignment_singlem_db = metapackage_object.nucleotide_sdb_path()
         else:

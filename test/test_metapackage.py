@@ -76,6 +76,26 @@ class Tests(unittest.TestCase):
                     self.assertIn(';'.join(taxon.split(';')[:i]), counts)
             self.assertAlmostEqual(sum(counts[t] for t in species) / len(species), mp.avg_num_genes_per_species())
 
+    def test_metapackage_translation_table_is_the_default_of_pipe(self):
+        # tt4_s1.2.fna has TGA read as tryptophan inside the gene: only table 4 finds it, table 11 cuts the ORF
+        package = 'test/data/S1.2.ribosomal_protein_L3_rplC.gpkg.spkg'
+        def hits(metapackage, *pipe_args):
+            out = extern.run("{} pipe --forward test/data/tt4_s1.2.fna --metapackage {} --no-assign-taxonomy --otu-table /dev/stdout {}".format(
+                path_to_script, metapackage, ' '.join(pipe_args)))
+            return len(out.strip().splitlines()) - 1
+        with tempfile.TemporaryDirectory(prefix='singlem') as f:
+            for table in (None, 4, 11):
+                extern.run("{} metapackage --singlem-packages {} --no-nucleotide-sdb --no-taxon-genome-lengths --metapackage {}/t{}.smpkg {}".format(
+                    path_to_script, package, f, table, '' if table is None else '--translation-table {}'.format(table)))
+            self.assertIsNone(Metapackage.acquire(os.path.join(f, 'tNone.smpkg')).translation_table())
+            with open(os.path.join(f, 'tNone.smpkg', 'CONTENTS.json')) as con:
+                self.assertNotIn('translation_table', con.read())
+            self.assertEqual(11, Metapackage.acquire(os.path.join(f, 't11.smpkg')).translation_table())
+            self.assertEqual(1, hits(os.path.join(f, 'tNone.smpkg')))                        # no table stored: the default, 4
+            self.assertEqual(1, hits(os.path.join(f, 't4.smpkg')))
+            self.assertEqual(0, hits(os.path.join(f, 't11.smpkg')))                          # the metapackage's table
+            self.assertEqual(1, hits(os.path.join(f, 't11.smpkg'), '--translation-table 4'))  # the command line wins
+
     def test_metapackage_read_name_store(self):
         with tempfile.TemporaryDirectory(prefix='singlem') as f:
             cmd = "{} metapackage --singlem-packages test/data/4.11.22seqs.gpkg.spkg --nucleotide-sdb test/data/4.11.22seqs.gpkg.spkg.smpkg/22seqs.sdb --metapackage {}/a.smpkg --no-taxon-genome-lengths".format(
